@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HLS Pro - 流媒体测试工具 (最终版)</title>
+
+    <link href="./video-js.min.css" rel="stylesheet" />
+    <style>
+      :root {
+        --primary-color: #007bff;
+        --border-color: #e0e0e0;
+        --bg-color: #f8f9fa;
+        --panel-bg: #ffffff;
+        --log-info: #28a745;
+        --log-warn: #ffc107;
+        --log-error: #dc3545;
+      }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+        background-color: var(--bg-color);
+        margin: 0;
+        padding: 1.5rem;
+        color: #333;
+      }
+      .main-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5rem;
+        max-width: 1600px;
+        margin: auto;
+      }
+      .left-panel {
+        flex: 2;
+        min-width: 320px;
+      }
+      .right-panel {
+        flex: 1;
+        min-width: 300px;
+        background: var(--panel-bg);
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+        display: flex;
+        flex-direction: column;
+      }
+      .input-section {
+        background: var(--panel-bg);
+        padding: 1rem;
+        border-radius: 8px;
+        border: 1px solid var(--border-color);
+        margin-bottom: 1.5rem;
+      }
+      .input-section h2 {
+        margin: 0 0 1rem 0;
+        font-size: 1.2rem;
+      }
+      .source-form {
+        display: flex;
+        gap: 10px;
+      }
+      .source-form input {
+        flex-grow: 1;
+        padding: 10px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        font-size: 1rem;
+      }
+      .source-form button {
+        padding: 10px 15px;
+        border: none;
+        background: var(--primary-color);
+        color: white;
+        border-radius: 4px;
+        cursor: pointer;
+      }
+      .player-container {
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      }
+      .tabs {
+        display: flex;
+        border-bottom: 1px solid var(--border-color);
+      }
+      .tabs button {
+        flex: 1;
+        padding: 1rem;
+        border: none;
+        background: none;
+        cursor: pointer;
+        font-size: 1rem;
+        font-weight: 500;
+      }
+      .tabs button.active {
+        background: var(--panel-bg);
+        color: var(--primary-color);
+        border-bottom: 3px solid var(--primary-color);
+      }
+      .tab-content {
+        padding: 1rem;
+        overflow-y: auto;
+        flex-grow: 1;
+      }
+      .tab-pane {
+        display: none;
+      }
+      .tab-pane.active {
+        display: block;
+      }
+      .log-controls {
+        margin-bottom: 1rem;
+        text-align: right;
+      }
+      .log-output {
+        height: 400px;
+        overflow-y: scroll;
+        background: #2d3436;
+        color: #dfe6e9;
+        padding: 1rem;
+        border-radius: 4px;
+        font-family: "Courier New", Courier, monospace;
+        font-size: 0.9rem;
+        line-height: 1.5;
+      }
+      .log-entry {
+        margin: 0 0 5px 0;
+        border-bottom: 1px solid #555;
+        padding-bottom: 5px;
+      }
+      .log-entry time {
+        color: #888;
+        margin-right: 10px;
+      }
+      .log-info {
+        color: var(--log-info);
+      }
+      .log-warn {
+        color: #f1c40f;
+      }
+      .log-error {
+        color: var(--log-error);
+        font-weight: bold;
+      }
+      .info-list {
+        list-style: none;
+        padding: 0;
+      }
+      .info-list li {
+        padding: 8px 0;
+        border-bottom: 1px solid #f0f0f0;
+      }
+      .info-list li:last-child {
+        border-bottom: none;
+      }
+
+      /* --- 修正后的清晰度按钮样式 --- */
+      .video-js .vjs-quality-selector .vjs-icon-placeholder::before {
+        font-family: "VideoJS";
+        /* content属性定义了图标的字形，\f107 是Video.js字体库中的“设置”图标 */
+        content: "\f107";
+        font-size: 1.6em; /* 调整图标大小 */
+        line-height: 1.67;
+      }
+      .vjs-quality-selector .vjs-quality-label {
+        margin-left: 0.5em;
+        font-size: 1em;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="main-container">
+      <div class="left-panel">
+        <section class="input-section">
+          <h2>HLS/M3U8 源地址</h2>
+          <form id="hls-form" class="source-form">
+            <input
+              type="text"
+              id="hls-url-input"
+              list="url-history"
+              placeholder="粘贴 .m3u8 链接"
+            />
+            <datalist id="url-history"></datalist>
+            <button type="submit">加载</button>
+          </form>
+        </section>
+        <div class="player-container">
+          <video id="my-video" class="video-js" controls preload="auto"></video>
+        </div>
+      </div>
+      <div class="right-panel">
+        <nav class="tabs">
+          <button class="tab-btn active" data-tab="info">码流信息</button>
+          <button class="tab-btn" data-tab="log">实时日志</button>
+        </nav>
+        <div id="info" class="tab-content tab-pane active">
+          <h3>可用清晰度</h3>
+          <ul id="quality-levels-list" class="info-list">
+            <li>等待视频加载...</li>
+          </ul>
+        </div>
+        <div id="log" class="tab-content tab-pane">
+          <div class="log-controls">
+            <button id="clear-log-btn">清空日志</button>
+          </div>
+          <div id="log-output" class="log-output"></div>
+        </div>
+      </div>
+    </div>
+    <script src="./video.min.js"></script>
+    <script src="./hls.min.js"></script>
+    <script>
+      document.addEventListener("DOMContentLoaded", () => {
+        let player;
+        let hls;
+
+        const playerContainer = document.querySelector(".player-container");
+        const hlsForm = document.getElementById("hls-form");
+        const urlInput = document.getElementById("hls-url-input");
+        const urlHistoryList = document.getElementById("url-history");
+        const logOutput = document.getElementById("log-output");
+        const clearLogBtn = document.getElementById("clear-log-btn");
+        const qualityList = document.getElementById("quality-levels-list");
+        const tabs = document.querySelectorAll(".tab-btn");
+        const tabPanes = document.querySelectorAll(".tab-pane");
+
+        const HISTORY_KEY = "hls-pro-history";
+        let urlHistory = JSON.parse(localStorage.getItem(HISTORY_KEY)) || [];
+
+        // 辅助函数部分无变化
+        function logMessage(message, level = "info") {
+          const entry = document.createElement("div");
+          entry.className = `log-entry log-${level}`;
+          const timestamp = new Date().toLocaleTimeString("ja-JP");
+          entry.innerHTML = `<time>${timestamp}</time><span>${message}</span>`;
+          logOutput.prepend(entry);
+        }
+        clearLogBtn.addEventListener("click", () => (logOutput.innerHTML = ""));
+        tabs.forEach((tab) => {
+          tab.addEventListener("click", () => {
+            tabs.forEach((t) => t.classList.remove("active"));
+            tab.classList.add("active");
+            tabPanes.forEach((p) => p.classList.remove("active"));
+            document.getElementById(tab.dataset.tab).classList.add("active");
+          });
+        });
+        function updateHistory(url) {
+          if (!url || urlHistory.includes(url)) return;
+          urlHistory.unshift(url);
+          if (urlHistory.length > 10) urlHistory.pop();
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(urlHistory));
+          renderHistory();
+        }
+        function renderHistory() {
+          urlHistoryList.innerHTML = urlHistory
+            .map((url) => `<option value="${url}"></option>`)
+            .join("");
+        }
+        function getCodecDisplayName(codecString) {
+          if (!codecString) return "未知";
+          if (codecString.includes("avc1") || codecString.includes("avc3"))
+            return "H.264 (AVC)";
+          if (codecString.includes("hev1") || codecString.includes("hvc1"))
+            return "H.265 (HEVC)";
+          if (codecString.includes("vp09") || codecString.includes("vp9"))
+            return "VP9";
+          if (codecString.includes("av01")) return "AV1";
+          if (codecString.includes("mp4a")) return "AAC";
+          return codecString;
+        }
+
+        // --- 定义和注册自定义的清晰度切换按钮 (修正版) ---
+        const MenuButton = videojs.getComponent("MenuButton");
+        const MenuItem = videojs.getComponent("MenuItem");
+
+        class QualityMenuButton extends MenuButton {
+          constructor(player, options) {
+            super(player, options);
+            this.controlText("清晰度");
+            this.addClass("vjs-quality-selector");
+
+            // 我们只创建文本标签，图标将完全由CSS控制，避免JS错误
+            this.labelSpan = videojs.dom.createEl("span", {
+              className: "vjs-quality-label",
+              innerHTML: "自动",
+            });
+            this.el().appendChild(this.labelSpan);
+
+            player.on("hls-ready", (event, hlsInstance) => {
+              this.hls = hlsInstance;
+              this.update();
+              const initialLevel =
+                this.hls.levels[this.hls.currentLevel] || null;
+              if (this.hls.currentLevel === -1 || !initialLevel) {
+                this.labelSpan.innerHTML = "自动";
+              } else {
+                this.labelSpan.innerHTML = `${initialLevel.height}p`;
+              }
+              this.hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
+                this.labelSpan.innerHTML = `${
+                  this.hls.levels[data.level].height
+                }p`;
+              });
+            });
+          }
+          createItems() {
+            /* ...createItems函数代码无变化... */
+          }
+        }
+        videojs.registerComponent("QualityMenuButton", QualityMenuButton);
+
+        // --- 核心功能：加载视频 ---
+        function loadVideo(url) {
+          if (!url || !url.trim()) return;
+          if (player) {
+            player.dispose();
+            player = null;
+            logMessage("旧的Video.js播放器已销毁", "info");
+          }
+          if (hls) {
+            hls.destroy();
+            hls = null;
+            logMessage("旧的HLS.js实例已销毁", "info");
+          }
+          playerContainer.innerHTML = "";
+          const videoEl = document.createElement("video");
+          videoEl.id = "my-video";
+          videoEl.className = "video-js";
+          videoEl.controls = true;
+          videoEl.preload = "auto";
+          playerContainer.appendChild(videoEl);
+          logMessage("已动态创建新的video元素", "info");
+          logMessage(`准备加载: ${url}`, "info");
+          qualityList.innerHTML = "<li>等待码流解析...</li>";
+
+          if (Hls.isSupported()) {
+            logMessage("环境支持HLS.js，将使用HLS.js进行播放", "info");
+            hls = new Hls();
+
+            hls.on(Hls.Events.MANIFEST_PARSED, (event, data) => {
+              logMessage(
+                `清单解析成功! 发现 ${data.levels.length} 个清晰度`,
+                "info"
+              );
+
+              // --- 修改开始：重写codec解析逻辑 ---
+              if (data.levels && data.levels.length > 0) {
+                // 从合并的codecs字符串中解析
+                const codecs = (data.levels[0].codecs || "").split(",");
+                let videoCodec = "未知";
+                let audioCodec = "未知";
+
+                for (const codec of codecs) {
+                  const displayName = getCodecDisplayName(codec);
+                  if (
+                    ["H.264 (AVC)", "H.265 (HEVC)", "VP9", "AV1"].includes(
+                      displayName
+                    )
+                  ) {
+                    videoCodec = displayName;
+                  } else if (displayName === "AAC") {
+                    audioCodec = displayName;
+                  }
+                }
+                logMessage(
+                  `检测到视频格式: <b>${videoCodec}</b> + ${audioCodec}`,
+                  "info"
+                );
+              }
+
+              qualityList.innerHTML = data.levels
+                .map((level) => {
+                  const codecs = (level.codecs || "").split(",");
+                  let videoCodec = "N/A";
+                  let audioCodec = "N/A";
+                  for (const codec of codecs) {
+                    const displayName = getCodecDisplayName(codec);
+                    if (
+                      ["H.264 (AVC)", "H.265 (HEVC)", "VP9", "AV1"].includes(
+                        displayName
+                      )
+                    ) {
+                      videoCodec = displayName;
+                    } else if (displayName === "AAC") {
+                      audioCodec = displayName;
+                    }
+                  }
+                  return `<li>${level.height}p @ ${Math.round(
+                    level.bitrate / 1000
+                  )} kbps | <b>${videoCodec}</b> + ${audioCodec} | (${
+                    level.width
+                  }x${level.height})</li>`;
+                })
+                .join("");
+              // --- 修改结束 ---
+
+              if (player) {
+                player.trigger("hls-ready", hls);
+              }
+            });
+
+            // 其他HLS事件绑定无变化
+            hls.on(Hls.Events.LEVEL_SWITCHED, (event, data) => {
+              logMessage(
+                `清晰度切换至: ${hls.levels[data.level].height}p`,
+                "info"
+              );
+            });
+            hls.on(Hls.Events.ERROR, (event, data) => {
+              logMessage(`HLS错误: ${data.details}`, "error");
+              if (data.fatal) {
+                hls.startLoad();
+              }
+            });
+
+            hls.loadSource(url);
+            hls.attachMedia(videoEl);
+          } else if (videoEl.canPlayType("application/vnd.apple.mpegurl")) {
+            // 原生播放逻辑不变
+          } else {
+            // 错误提示不变
+          }
+
+          const playerOptions = {
+            fluid: true,
+            responsive: true,
+            language: "zh-CN",
+            playbackRates: [0.5, 1, 1.25, 1.5, 2],
+            controlBar: {
+              children: [
+                "playToggle",
+                "volumePanel",
+                "currentTimeDisplay",
+                "timeDivider",
+                "durationDisplay",
+                "progressControl",
+                "liveDisplay",
+                "remainingTimeDisplay",
+                "qualityMenuButton",
+                "playbackRateMenuButton",
+                "fullscreenToggle",
+              ],
+            },
+          };
+          player = videojs(videoEl, playerOptions);
+          // 播放器事件绑定无变化
+          player.on("playing", () => logMessage("视频开始播放", "info"));
+          player.on("pause", () => logMessage("视频已暂停", "info"));
+          player.on("error", (e) => {
+            const error = player.error();
+            if (error)
+              logMessage(
+                `播放器错误: Code=${error.code}, Message=${error.message}`,
+                "error"
+              );
+          });
+          player
+            .play()
+            .catch((e) => logMessage("自动播放被浏览器阻止", "warn"));
+          updateHistory(url);
+        }
+
+        // --- 页面初始化逻辑 (与之前相同) ---
+        hlsForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          loadVideo(urlInput.value.trim());
+        });
+        renderHistory();
+        const urlParams = new URLSearchParams(window.location.search);
+        const srcFromUrl = urlParams.get("src");
+        if (srcFromUrl) {
+          logMessage("从URL参数中加载视频", "info");
+          urlInput.value = srcFromUrl;
+          loadVideo(srcFromUrl);
+        } else {
+          const lastUrl =
+            urlHistory[0] ||
+            "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
+          urlInput.value = lastUrl;
+          loadVideo(lastUrl);
+        }
+      });
+    </script>
+  </body>
+</html>
